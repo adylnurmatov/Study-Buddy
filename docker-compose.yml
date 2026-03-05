@@ -1,0 +1,66 @@
+version: "3.9"
+
+services:
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: studybuddy_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: studybuddy
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: 1234
+      PGDATA: /var/lib/postgresql/data/pgdata
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U studybuddy -d studybuddy"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    networks:
+      - studybuddy_net
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: studybuddy_api
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: Docker
+      ASPNETCORE_URLS: http://+:8080
+      ConnectionStrings__DefaultConnection: "Host=postgres;Port=5432;Database=studybuddy;Username=studybuddy;Password=studybuddy_password"
+      OpenAI__ApiKey: "${OPENAI_API_KEY}"
+      OpenAI__ModelId: "gpt-4.1-mini"
+      OpenAI__Temperature: "0.3"
+      OpenAI__MaxSummaryTokens: "1000"
+      OpenAI__MaxQuizTokens: "2000"
+      OpenAI__MaxChatTokens: "800"
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - api_logs:/app/logs
+    networks:
+      - studybuddy_net
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+volumes:
+  postgres_data:
+  api_logs:
+
+networks:
+  studybuddy_net:
+    driver: bridge

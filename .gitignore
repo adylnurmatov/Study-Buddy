@@ -1,0 +1,8 @@
+bin/
+obj/
+.vs/
+*.user
+logs/
+.env
+!.env.example
+docker/postgres/data/
